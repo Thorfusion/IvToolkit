@@ -8,4 +8,9 @@
 !/README.md
 !/LICENSE.md
 !/.github/
-!build.properties
+!/gradle.properties
+!/settings.gradle
+!/release.properties
+!/licenses/
+/run/
+!/.gitattributes

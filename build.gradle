@@ -1,178 +1,154 @@
-buildscript {
-  repositories {
-    maven {
-        name 'central'
-        url 'https://maven.thorfusion.com/artifactory/central/'
-    }
-    }
-    dependencies {
-        classpath ('com.anatawa12.forge:ForgeGradle:1.2-1.0.+') {
-            changing = true
-        }
-        classpath "org.jfrog.buildinfo:build-info-extractor-gradle:latest.release"
-    }
-}
+import com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar
+import groovy.json.JsonSlurper
+import java.util.zip.ZipFile
+import org.gradle.authentication.http.BasicAuthentication
 
 plugins {
     id 'java-library'
+    id 'idea'
+    id 'maven-publish'
+    id 'com.gtnewhorizons.retrofuturagradle' version '2.0.4'
 }
 
-apply plugin: 'forge'
-apply plugin: 'idea'
-apply plugin: 'java'
-apply plugin: "com.jfrog.artifactory"
-apply plugin: "maven-publish"
-apply plugin: "maven"
+defaultTasks 'fullBuild'
 
-// Define properties file
-ext.configFile = file "build.properties"
+def suffix = providers.environmentVariable('BUILD_VER').getOrElse('').trim()
+def modVersion = suffix ? "${mod_version}-${suffix}" : mod_version
+group = 'ivorius.ivtoolkit'
+version = modVersion
+base.archivesName = 'IvToolkit'
 
-configFile.withReader {
-    // Load config. It shall from now be referenced as simply config or project.config
-    def prop = new Properties()
-    prop.load(it)
-    project.ext.config = new ConfigSlurper().parse prop
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(8)
+    withSourcesJar()
 }
 
-version = "${config.mod_version}"
-def ENV = System.getenv()
-if (ENV.DRONE_BUILD_NUMBER) {
-    version += ".n" + ENV.DRONE_BUILD_NUMBER
+idea.module.inheritOutputDirs = true
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'GTNH'
+        url = uri('https://nexus.gtnewhorizons.com/repository/public/')
+        content { includeGroup 'com.gtnewhorizons' }
+    }
 }
-group = "ivorius.ivtoolkit" // http://maven.apache.org/guides/mini/guide-naming-conventions.html
-archivesBaseName = "IvToolkit"
 
 minecraft {
-    version = config.minecraft_version + "-" + config.forge_version
-    replaceIn "ivorius/ivtoolkit/IvToolkit.java"
-    replace "GRADLE_MODVERSION", config.mod_version
+    mcVersion.set(minecraft_version)
+    mcpMappingChannel.set('stable')
+    mcpMappingVersion.set('12')
+    injectedTags.put('GRADLE_MODVERSION', modVersion)
+    tagReplacementFiles.add('IvToolkit.java')
+    extraRunJvmArguments.add('-Dfml.coreMods.load=ivorius.ivtoolkit.IvToolkitLoadingPlugin')
 }
 
-jar {
-    manifest {
-        attributes 'FMLCorePlugin': 'ivorius.ivtoolkit.IvToolkitLoadingPlugin'
+tasks.named('processResources') {
+    inputs.property('modVersion', modVersion)
+    inputs.property('minecraftVersion', minecraft_version)
+    filesMatching('mcmod.info') {
+        expand(version: modVersion, mcversion: minecraft_version)
     }
 }
 
-processResources
-{
-    // this will ensure that this task is redone when the versions change.
-    inputs.property "version", project.version
-    inputs.property "mcversion", project.minecraft.version
-
-    // replace stuff in mcmod.info, nothing else
-    from(sourceSets.main.resources.srcDirs) {
-        include 'mcmod.info'
-            
-        // replace version and mcversion
-        expand 'version':project.version, 'mcversion':project.minecraft.version
-    }
-        
-    // copy everything else, thats not the mcmod.info
-    from(sourceSets.main.resources.srcDirs) {
-        exclude 'mcmod.info'
-    }
+tasks.withType(Jar).configureEach {
+    manifest.attributes(
+        'Implementation-Version': modVersion,
+        'Source-Repository': 'https://github.com/Thorfusion/IvToolkit',
+        'FMLCorePlugin': 'ivorius.ivtoolkit.IvToolkitLoadingPlugin'
+    )
 }
 
-runClient {
-    jvmArgs '-Dfml.coreMods.load=ivorius.ivtoolkit.IvToolkitLoadingPlugin'
+def notices = copySpec {
+    into 'META-INF'
+    from(['LICENSE.md'])
+    from('licenses') { into 'licenses' }
 }
-runServer {
-    jvmArgs '-Dfml.coreMods.load=ivorius.ivtoolkit.IvToolkitLoadingPlugin'
-}
+tasks.named('jar') { with notices }
+tasks.named('sourcesJar') { with notices }
 
-task sourceJar(type: Jar) {
-    from sourceSets.main.allSource
-    classifier = 'sources'
-
-    manifest {
-        attributes 'FMLCorePlugin': 'ivorius.ivtoolkit.IvToolkitLoadingPlugin'
-    }
-}
-
-task deobfJar(type: Jar) {
-    from sourceSets.main.output
-    classifier = 'dev'
-
-    manifest {
-        attributes 'FMLCorePlugin': 'ivorius.ivtoolkit.IvToolkitLoadingPlugin'
-    }
-}
-
-/*
-// compile SevenCommonsLoader separately, targeting Java 6
-// for the warning message
-task compileLoader(type: JavaCompile) {
-    source = fileTree(dir: "src/main/java")
-    classpath = sourceSets.main.compileClasspath
-    destinationDir = sourceSets.main.output.classesDir
-    include 'ivorius/ivtoolkit/IvToolkitLoadingPlugin*'
-    include 'ivorius/ivtoolkit/tools/JavaCompatibility*'
-    sourceCompatibility = 1.8
-    targetCompatibility = 1.8
-}
-
-compileJava {
-    exclude 'ivorius/ivtoolkit/IvToolkitLoadingPlugin*'
-    exclude 'ivorius/ivtoolkit/tools/JavaCompatibility*'
-
-    sourceCompatibility = 1.8
-    targetCompatibility = 1.8
-    options.encoding = 'UTF-8'
-}
-
-tasks.compileJava.dependsOn('compileLoader')
-*/
-
-compileJava {
-    sourceCompatibility = 1.8
-    targetCompatibility = 1.8
-    options.encoding = 'UTF-8'
-}
-
-artifacts {
-    archives sourceJar
-    archives deobfJar
-}
-
-artifactory {
-    contextUrl = System.getenv("MAVEN_URL")
-    publish {
-        repository {
-            repoKey = 'thorfusion'
-            username = System.getenv("MAVEN_USERNAME")
-            password = System.getenv("MAVEN_PASSWORD")
-            maven = true
-        }
-        defaults {
-            publications('mavenJava')
-        }
-        publishBuildInfo = false
-        publishArtifacts = true
-        publishPom = true
-    }
-    resolve {
-        repository {
-            repoKey = 'central'
-            username = System.getenv("MAVEN_USERNAME")
-            password = System.getenv("MAVEN_PASSWORD")
-            maven = true
-
+// RetroFuturaGradle's normal jar is deobfuscated. Players need reobfJar.
+def runtimeJar = tasks.named('reobfJar', ReobfuscatedJar)
+def verifyMod = tasks.register('verifyMod') {
+    group = 'verification'
+    dependsOn runtimeJar
+    inputs.file(runtimeJar.flatMap { it.archiveFile })
+    doLast {
+        def file = runtimeJar.get().archiveFile.get().asFile
+        new ZipFile(file).withCloseable { zip ->
+            def mainClass = zip.getEntry('ivorius/ivtoolkit/IvToolkit.class')
+            def info = zip.getEntry('mcmod.info')
+            if (!mainClass || !info || !zip.getEntry('META-INF/LICENSE.md')) {
+                throw new GradleException("Missing mod class, metadata or license in ${file.name}")
+            }
+            def metadata = new JsonSlurper().parse(zip.getInputStream(info))[0]
+            def bytecode = new String(zip.getInputStream(mainClass).bytes, 'ISO-8859-1')
+            if (metadata.modid != 'ivtoolkit' || metadata.version != modVersion ||
+                    metadata.mcversion != minecraft_version || !bytecode.contains(modVersion) ||
+                    bytecode.contains('GRADLE_MODVERSION')) {
+                throw new GradleException("Unexpected mod ID or version in ${file.name}")
+            }
+            def manifest = new java.util.jar.Manifest(zip.getInputStream(zip.getEntry('META-INF/MANIFEST.MF')))
+            if (manifest.mainAttributes.getValue('FMLCorePlugin') != 'ivorius.ivtoolkit.IvToolkitLoadingPlugin') {
+                throw new GradleException('Missing IvToolkit loading plugin')
+            }
         }
     }
+}
+
+tasks.named('check') { dependsOn verifyMod }
+tasks.register('fullBuild') {
+    group = 'build'
+    dependsOn tasks.named('build')
 }
 
 publishing {
     publications {
         mavenJava(MavenPublication) {
-            from components.java
-            artifactId = rootProject.name
-            groupId = project.group
-            version = project.version
-            artifacts = [sourceJar, deobfJar, jar]
-            components.java.withVariantsFromConfiguration(configurations.runtimeElements) {
-                skip()
+            artifactId = 'IvToolkit'
+            artifact(runtimeJar)
+            artifact(tasks.named('jar'))
+            artifact(tasks.named('sourcesJar'))
+            pom {
+                name = 'IvToolkit TF-E'
+                description = 'Shared Minecraft 1.7.10 classes and loading plugin used by Recurrent Complex.'
+                url = 'https://github.com/Thorfusion/IvToolkit'
+                licenses {
+                    license {
+                        name = 'See repository license and notices'
+                        url = 'https://github.com/Thorfusion/IvToolkit/blob/1.7/LICENSE.md'
+                    }
+                }
             }
         }
     }
+    repositories {
+        maven {
+            name = 'thorfusion'
+            if (System.getenv('MAVEN_PUBLISH') == 'true') {
+                def required = { String key ->
+                    def value = System.getenv(key)?.trim()
+                    if (!value) throw new GradleException("Missing ${key} for remote publishing")
+                    value
+                }
+                def endpoint = required('MAVEN_URL').replaceAll('/+$', '')
+                def repository = required('MAVEN_REPO').replaceAll('^/+|/+$', '')
+                if (!endpoint.startsWith('https://') || !repository) {
+                    throw new GradleException('Set an HTTPS Maven URL and a repository name')
+                }
+                url = uri("${endpoint}/${repository}")
+                credentials {
+                    username = required('MAVEN_USERNAME')
+                    password = required('MAVEN_PASSWORD')
+                }
+                authentication { basic(BasicAuthentication) }
+            } else {
+                url = layout.buildDirectory.dir('maven-repository')
+            }
+        }
+    }
+}
+
+tasks.withType(PublishToMavenRepository).configureEach {
+    dependsOn verifyMod
 }

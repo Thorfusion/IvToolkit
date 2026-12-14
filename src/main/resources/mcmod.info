@@ -1,5 +1,5 @@
 [{
-  "modid": "IvToolkit",
+  "modid": "ivtoolkit",
   "name": "IvToolkit TF-E",
   "description": "This is a framework that I mostly use in my own mods, for shared functionality.",
   "version": "${version}",

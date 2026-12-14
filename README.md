@@ -1,13 +1,39 @@
-IvToolkit TF-E
-=========
+# IvToolkit TF-E
 
-Personal toolkit for Minecraft modding.
-Feel free to use both the source (as per license) and the mod.
+IvToolkit provides the shared classes and Forge loading plugin used by [Recurrent Complex TF-E](https://github.com/Thorfusion/RecurrentComplex). It supplies utilities for structures, networking, data and in-game editing.
 
-Required by Recurrent Complex
+Install a single copy of IvToolkit in the same instance as the mod that requires it. Leave the JAR intact so Forge can discover the loading plugin.
 
-# License stuff
+## Downloads
 
-[LICENSE](https://raw.githubusercontent.com/Thorfusion/IvToolkit/1.7/LICENSE.md)
+[GitHub releases](https://github.com/Thorfusion/IvToolkit/releases) · [Modrinth](https://modrinth.com/mod/ivtoolkit-tf-e) · [Maven versions](https://mavenfiles.thorfusion.com/thorfusion/ivorius/ivtoolkit/IvToolkit/maven-metadata.xml)
 
-[ORIGNAL MOD](https://github.com/Ivorforce/IvToolkit)
+Use Minecraft 1.7.10 with Forge and Java 8. Put the runtime JAR in `mods/` and remove older copies of the same mod.
+
+## Build from source
+
+Use JDK 25 to launch the Gradle 9.3.1 wrapper. RetroFuturaGradle compiles the mod with a Java 8 toolchain. The first build needs internet access to resolve dependencies.
+
+```sh
+./gradlew clean fullBuild
+```
+
+On Windows, run `.\gradlew.bat clean fullBuild`. The build checks the Forge JAR and its version metadata. Find the playable JAR in `build/libs/` without a `-dev` or `-sources` suffix.
+
+## Releases
+
+1. Set a new `mod_version` in [gradle.properties](gradle.properties).
+2. In [release.properties](release.properties), set `curseforge_id` and `modrinth_id` for this fork. Leave an ID empty to skip that platform. Choose `stable`, `beta` or `alpha` for `release_type`. This setting controls both platforms independently of GitHub's prerelease checkbox.
+3. Publish a GitHub release with a tag that matches `mod_version` exactly. The workflow attaches runtime, development and source JARs to the release. Only the runtime JAR goes to the configured mod platforms, using the release notes as the changelog.
+
+Use `CURSEFORGE_TOKEN` and `MODRINTH_TOKEN` for enabled platforms. GitHub assets use the workflow token unless `RELEASE_GITHUB_TOKEN` is set. Release jobs use the `release` environment.
+
+For Reposilite, set the `MAVEN_URL`, `MAVEN_USERNAME` and `MAVEN_TOKEN` secrets. Set `MAVEN_REPO` for releases and `MAVEN_DEVREPO` for development builds. An unset repository skips that upload. Local `./gradlew publish` writes to `build/maven-repository/` by default.
+
+Branch pushes, scheduled runs and manual builds use the self-hosted runner when available and fall back to `ubuntu-latest`. Pull requests always build on GitHub without publishing. Actions keeps unpublished build artifacts for one day.
+
+## Credits and license
+
+Based on [IvToolkit by Ivorius](https://github.com/Ivorforce/IvToolkit). The [repository license](LICENSE.md) includes the original Apache 2.0 license.
+
+Thorfusion's changes are covered by the [repository terms](LICENSE.md), including the [EUPL 1.2](licenses/EUPL-1.2.txt) with the Commons Clause. Artwork and other non-software assets use [CC BY-NC-SA 4.0](licenses/CC-BY-NC-SA-4.0.txt).
